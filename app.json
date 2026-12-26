@@ -1,22 +1,50 @@
 {
   "expo": {
-    "name": "zanzion-driver-app",
+    "name": "ZaneZion Driver",
     "slug": "zanzion-driver-app",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.zanezion.driver",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "ZaneZion Driver uses your location only during active delivery assignments to share live ETA with the customer.",
+        "NSCameraUsageDescription": "ZaneZion Driver uses your camera to capture onboarding documents, pickup proof, and proof of delivery.",
+        "NSPhotoLibraryUsageDescription": "ZaneZion Driver accesses your photo library to upload required verification documents and delivery proof."
+      }
     },
     "android": {
+      "package": "com.zanezion.driver",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#FAF8F4",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CAMERA"
+      ]
     },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "ZaneZion Driver uses your location only during active delivery assignments."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "ZaneZion Driver accesses your photos to upload verification documents and delivery proof.",
+          "cameraPermission": "ZaneZion Driver uses your camera to capture pickup and delivery proof."
+        }
+      ]
+    ],
     "web": {
       "favicon": "./assets/favicon.png"
     }
