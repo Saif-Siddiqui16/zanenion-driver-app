@@ -29,6 +29,31 @@ export const REQUIRED_DOCS = [
   { key: 'profile_photo', apiField: 'profile_pic', label: 'Profile Photo (Clear)', required: true },
 ];
 
+const hydrateDocsFromUser = (user) => {
+  if (!user) return {};
+  const docs = {};
+  const savedDocs = user?.bankingInfo?.driverDocs || {};
+  const setIf = (key, url, flag) => {
+    const serverPath = url || savedDocs[key] || null;
+    if (serverPath || flag) {
+      docs[key] = {
+        uri: serverPath || 'uploaded',
+        name: `${key}.jpg`,
+        status: 'Submitted',
+        serverPath,
+      };
+    }
+  };
+  setIf('passport', user.passportUrl, user.hasPassport);
+  setIf('nib_card', user.nibUrl, user.hasNIB);
+  setIf('police_record', savedDocs.police_record, Boolean(savedDocs.police_record));
+  setIf('drivers_license', user.licenseUrl, user.hasLicense);
+  setIf('vehicle_registration', savedDocs.vehicle_registration, Boolean(savedDocs.vehicle_registration));
+  setIf('insurance', savedDocs.insurance, Boolean(savedDocs.insurance));
+  setIf('profile_photo', user.avatar, user.hasProfilePic);
+  return docs;
+};
+
 const mapBackendStatusToJobState = (status) => {
   const s = String(status || '').toLowerCase();
   if (s === 'at_pickup') return JOB_STATES.AT_PICKUP;
@@ -43,17 +68,28 @@ const mapBackendStatusToJobState = (status) => {
 const mapDeliveryToOffer = (d) => {
   const itemsArr = Array.isArray(d.items) ? d.items : [];
   const totalQty = itemsArr.reduce((acc, it) => acc + Number(it.quantity || it.qty || 1), 0) || 1;
-  const distNum = parseFloat(String(d.routeDistance || d.distanceMiles || '2.5').replace(/[^0-9.]/g, '')) || 2.5;
-  const payout = Number(d.staffPayRate || d.deliveryFee || 15);
+  const distNum = parseFloat(String(d.routeDistance ?? d.distanceMiles ?? 0).replace(/[^0-9.]/g, '')) || 0;
+  const payout = Number(d.deliveryFee) || Number(d.staffPayRate) || 0;
+  const itemNamesText = itemsArr.map((it) => it.name || it.item?.name || '').join(' ');
+  const orderMeta = typeof d.order?.metadata === 'string'
+    ? (() => { try { return JSON.parse(d.order.metadata); } catch { return {}; } })()
+    : (d.order?.metadata || {});
+  const metaCustomNames = Array.isArray(orderMeta.customItems)
+    ? orderMeta.customItems.map((c) => c.name || c.itemName || '').join(' ')
+    : '';
+  const metaTypeOnly = `${orderMeta.type || ''} ${orderMeta.orderKind || ''} ${orderMeta.custom_request_category || ''} ${metaCustomNames}`;
   const typeStr = String(d.missionType || d.order?.orderType || d.transportMode || 'Delivery');
-  const isMulti = itemsArr.length > 1;
+  const fullTypeContext = `${d.missionType || ''} ${d.order?.orderType || ''} ${d.remarks || ''} ${itemNamesText} ${metaTypeOnly}`;
+  const isMulti = itemsArr.length > 1 || /multi[- ]?stop/i.test(fullTypeContext);
+  const isPickup = !isMulti && /pickup|collection|custom/i.test(fullTypeContext);
+  const category = isMulti ? 'Multi-Stop' : isPickup ? 'Pickup' : 'Delivery';
   const customerName = d.client?.contactPerson || d.client?.companyName || d.client?.name || 'Customer';
 
   return {
     id: String(d.id),
     deliveryNumber: d.deliveryNumber || `DEL-${d.id}`,
     orderNumber: d.order?.orderNumber || `ORD-${d.orderId || d.id}`,
-    category: isMulti ? 'Multi-Stop' : 'Delivery',
+    category,
     stopType: isMulti ? `Multi-Stop (${itemsArr.length})` : 'Single Stop',
     serviceClass: d.transportMode || 'Standard',
     requiresRefrigeration: Boolean(
@@ -71,7 +107,7 @@ const mapDeliveryToOffer = (d) => {
     pickupDistanceLabel: `${(distNum * 0.4).toFixed(1)} mi`,
     dropoffDistanceLabel: `${(distNum * 0.6).toFixed(1)} mi`,
     itemCount: totalQty,
-    orderType: typeStr,
+    orderType: category === 'Delivery' ? typeStr : category,
     expectedPayout: payout,
     acceptDeadline: '3 min',
     customerFirstName: String(customerName).split(' ')[0],
@@ -205,7 +241,14 @@ export function DriverProvider({ children }) {
           inProgressStatuses.includes(d.rawStatus) &&
           (d.assignedTo == null || driverIds.includes(Number(d.assignedTo)))
       );
-      if (mineActive && !activeJob) {
+      if (activeJob) {
+        const currentMatch = mappedAll.find((d) => String(d.id) === String(activeJob.id));
+        if (currentMatch && ['cancelled', 'canceled', 'delivered', 'completed'].includes(currentMatch.rawStatus)) {
+          stopGpsTracking();
+          setActiveJob(null);
+          logInfo('OFFERS', `Cleared active job #${activeJob.id} (status=${currentMatch.rawStatus})`);
+        }
+      } else if (mineActive) {
         // Only auto-restore if explicitly assigned to this driver
         if (mineActive.assignedTo && driverIds.includes(Number(mineActive.assignedTo))) {
           setActiveJob({
@@ -220,10 +263,10 @@ export function DriverProvider({ children }) {
         }
       }
 
-      // 2. Available offers (unassigned or pending/ready_for_pickup/logistics, non-refrigerated, non-chauffeur)
+      // 2. Available offers (unassigned, pending, or cancelled/re-offered, non-refrigerated, non-chauffeur)
       const availableRaw = mappedAll.filter(
         (d) =>
-          ['pending', 'ready_for_pickup', 'logistics', 'ready', 'unassigned'].includes(d.rawStatus) ||
+          ['pending', 'ready_for_pickup', 'logistics', 'ready', 'unassigned', 'cancelled', 'canceled'].includes(d.rawStatus) ||
           (d.rawStatus === 'assigned' && !d.assignedTo)
       );
       const eligible = filterEligibleOffers(availableRaw);
@@ -249,7 +292,7 @@ export function DriverProvider({ children }) {
         const todayStr = new Date().toISOString().slice(0, 10);
         const mappedEarnings = completed.map((c) => {
           const dateStr = String(c.updatedAt || '').slice(0, 10);
-          const total = Number(c.expectedPayout || 15);
+          const total = Number(c.expectedPayout ?? 0);
           return {
             id: c.orderNumber || c.deliveryNumber,
             date: dateStr === todayStr ? 'Today' : 'This Month',
@@ -286,9 +329,11 @@ export function DriverProvider({ children }) {
         const token = await AsyncStorage.getItem('driver_token');
         const rawUser = await AsyncStorage.getItem('driver_user');
         const rawDocs = await AsyncStorage.getItem('driver_docs');
-        if (rawDocs) setDocuments(JSON.parse(rawDocs));
         if (token && rawUser) {
           const parsedUser = JSON.parse(rawUser);
+          const hydrated = hydrateDocsFromUser(parsedUser);
+          const localDocs = rawDocs ? JSON.parse(rawDocs) : {};
+          setDocuments({ ...hydrated, ...localDocs });
           setDriver(parsedUser);
           const st = String(parsedUser?.status || '').toLowerCase();
           const approved = Boolean(
@@ -302,6 +347,18 @@ export function DriverProvider({ children }) {
           if (approved) {
             await fetchOffersAndEarnings(parsedUser);
           }
+          api.get('/auth/profile').then(async (profRes) => {
+            const freshUser = profRes.data?.data || profRes.data;
+            if (freshUser?.id) {
+              const mergedUser = { ...parsedUser, ...freshUser };
+              setDriver(mergedUser);
+              await AsyncStorage.setItem('driver_user', JSON.stringify(mergedUser));
+              const freshDocs = hydrateDocsFromUser(mergedUser);
+              if (Object.keys(freshDocs).length > 0) {
+                setDocuments((prev) => ({ ...freshDocs, ...prev }));
+              }
+            }
+          }).catch(() => {});
         }
       } catch (e) {
         logError('AUTH', 'Failed restoring driver session', e?.message);
@@ -311,6 +368,14 @@ export function DriverProvider({ children }) {
     };
     restoreSession();
   }, []);
+
+  useEffect(() => {
+    if (!isApproved || !isOnline) return;
+    const interval = setInterval(() => {
+      fetchOffersAndEarnings();
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [isApproved, isOnline, fetchOffersAndEarnings]);
 
   const signIn = async (email, password) => {
     logInfo('AUTH', `Attempting driver sign-in for ${email}`);
@@ -334,6 +399,11 @@ export function DriverProvider({ children }) {
     );
     setDriver(user);
     setIsApproved(approved);
+    const hydrated = hydrateDocsFromUser(user);
+    if (Object.keys(hydrated).length > 0) {
+      setDocuments((prev) => ({ ...hydrated, ...prev }));
+      await AsyncStorage.setItem('driver_docs', JSON.stringify(hydrated));
+    }
     connectDriverSocket(user.id, () => fetchOffersAndEarnings(user));
     registerDriverPushToken().catch(() => {});
     if (approved) {
@@ -356,8 +426,6 @@ export function DriverProvider({ children }) {
     docs,
   }) => {
     logInfo('ONBOARDING', `Submitting independent driver application to /auth/staff-register for ${email}`);
-    await AsyncStorage.setItem('driver_docs', JSON.stringify(docs || {}));
-    setDocuments(docs || {});
 
     const form = new FormData();
     form.append('name', name.trim());
@@ -385,6 +453,8 @@ export function DriverProvider({ children }) {
     const res = await api.post('/auth/staff-register', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
+    await AsyncStorage.setItem('driver_docs', JSON.stringify(docs || {}));
+    setDocuments(docs || {});
     const createdUser = res.data?.data?.user || {
       id: Date.now(),
       name: name.trim(),
@@ -548,8 +618,8 @@ export function DriverProvider({ children }) {
 
     await api.put(`/deliveries/${numericId}`, {
       status: 'delivered',
-      signature: podPayload.recipientName,
-      remarks: `POD Recipient: ${podPayload.recipientName}${podPayload.otp ? ` | OTP: ${podPayload.otp}` : ''}`,
+      signature: podPayload.hasSignature ? `${podPayload.recipientName} (Signed)` : podPayload.recipientName,
+      remarks: `POD Recipient: ${podPayload.recipientName}${podPayload.otp ? ` | OTP: ${podPayload.otp}` : ''}${podPayload.hasSignature ? ' | Signature Captured' : ''}`,
     });
 
     await fetchOffersAndEarnings();
@@ -572,13 +642,24 @@ export function DriverProvider({ children }) {
     });
   };
 
+  const updateDriverProfile = async (updates) => {
+    const res = await api.put('/auth/profile', updates);
+    const updatedUser = res.data?.data || res.data;
+    const merged = { ...driver, ...updatedUser };
+    setDriver(merged);
+    await AsyncStorage.setItem('driver_user', JSON.stringify(merged));
+    logInfo('PROFILE', 'Driver profile updated');
+    return merged;
+  };
+
   const signOut = async () => {
     stopGpsTracking();
     disconnectDriverSocket();
-    await AsyncStorage.multiRemove(['driver_token', 'driver_user']);
+    await AsyncStorage.multiRemove(['driver_token', 'driver_user', 'driver_docs']);
     setDriver(null);
     setIsApproved(false);
     setIsOnline(false);
+    setDocuments({});
     setActiveJob(null);
     setOffers([]);
     setEarnings([]);
@@ -609,6 +690,7 @@ export function DriverProvider({ children }) {
         transitionJobState,
         completeDelivery,
         reportJobProblem,
+        updateDriverProfile,
         signOut,
       }}
     >

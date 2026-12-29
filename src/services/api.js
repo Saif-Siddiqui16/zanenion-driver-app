@@ -1,6 +1,6 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { logInfo, logError } from '../utils/logger';
+import { logInfo, logWarn, logError } from '../utils/logger';
 
 export const API_BASE_URL =
   process.env.EXPO_PUBLIC_API_URL || 'https://zanezion-production-cb80f58a.up.railway.app/api/v1';
@@ -43,7 +43,11 @@ api.interceptors.response.use(
     const status = error?.response?.status || 'NETWORK';
     const url = error?.config?.url || '';
     const msg = error?.response?.data?.message || error?.message || 'Unknown error';
-    logError('API_ERR', `${status} ${url} -> ${msg}`);
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      logWarn('API_ERR', `${status} ${url} -> ${msg}`);
+    } else {
+      logError('API_ERR', `${status} ${url} -> ${msg}`);
+    }
     return Promise.reject(error);
   }
 );

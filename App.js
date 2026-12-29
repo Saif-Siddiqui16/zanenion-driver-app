@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, Text, ActivityIndicator, StyleSheet, Image } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,8 +24,10 @@ function DriverNavigator() {
   if (booting) {
     return (
       <View style={styles.bootWrap}>
-        <ActivityIndicator size="large" color={COLORS.champagneGold} />
-        <Text style={styles.bootText}>ZANEZION DRIVER</Text>
+        <Image source={require('./assets/logo.png')} style={styles.bootLogo} resizeMode="cover" />
+        <Text style={styles.bootText}>ZANEZION</Text>
+        <Text style={styles.bootSub}>DRIVER NETWORK</Text>
+        <ActivityIndicator size="small" color={COLORS.champagneGold} style={{ marginTop: 12 }} />
       </View>
     );
   }
@@ -96,15 +98,29 @@ export default function App() {
 const styles = StyleSheet.create({
   bootWrap: {
     flex: 1,
-    backgroundColor: COLORS.warmIvory,
+    backgroundColor: COLORS.richBlack,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    gap: 8,
+  },
+  bootLogo: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    borderWidth: 2,
+    borderColor: COLORS.champagneGold,
+    marginBottom: 8,
   },
   bootText: {
-    fontSize: 14,
+    fontSize: 22,
     fontWeight: '800',
+    letterSpacing: 5,
+    color: COLORS.pureWhite,
+  },
+  bootSub: {
+    fontSize: 10,
+    fontWeight: '700',
     letterSpacing: 3,
-    color: COLORS.deepCharcoal,
+    color: COLORS.champagneGold,
   },
 });

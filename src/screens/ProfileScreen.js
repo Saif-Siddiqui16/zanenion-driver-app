@@ -11,9 +11,58 @@ import api from '../services/api';
 import { logInfo, logWarn } from '../utils/logger';
 
 export default function ProfileScreen() {
-  const { driver, isApproved, documents, uploadDocument, signOut } = useDriver();
+  const { driver, isApproved, documents, uploadDocument, updateDriverProfile, signOut } = useDriver();
   const [appealText, setAppealText] = useState('');
   const [showAppeal, setShowAppeal] = useState(false);
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [editName, setEditName] = useState(driver?.name || '');
+  const [editPhone, setEditPhone] = useState(String(driver?.phone || '').replace(/[^0-9]/g, ''));
+  const [editVehicleType, setEditVehicleType] = useState(driver?.vehicleType || '');
+  const [editPlateNumber, setEditPlateNumber] = useState(driver?.plateNumber || '');
+  const [editBank, setEditBank] = useState(driver?.bankingInfo?.bank || driver?.bank_name || driver?.bankName || '');
+  const [editAccount, setEditAccount] = useState(driver?.bankingInfo?.account || '');
+  const [editNib, setEditNib] = useState(driver?.nibNumber || driver?.nib_number || '');
+
+  const startEditing = () => {
+    setEditName(driver?.name || '');
+    setEditPhone(String(driver?.phone || '').replace(/[^0-9]/g, ''));
+    setEditVehicleType(driver?.vehicleType || driver?.employee?.vehicleType || '');
+    setEditPlateNumber(driver?.plateNumber || driver?.vehiclePlate || driver?.employee?.vehiclePlate || '');
+    setEditBank(driver?.bankingInfo?.bank || driver?.bank_name || driver?.bankName || '');
+    setEditAccount(driver?.bankingInfo?.account || '');
+    setEditNib(driver?.nibNumber || driver?.nib_number || '');
+    setIsEditing(true);
+  };
+
+  const handleSaveProfile = async () => {
+    if (!editName.trim() || editName.trim().length < 2) {
+      Alert.alert('Invalid Name', 'Name must be at least 2 characters.');
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      await updateDriverProfile({
+        name: editName.trim(),
+        phone: editPhone ? `+${editPhone}` : undefined,
+        vehicleType: editVehicleType.trim() || null,
+        plateNumber: editPlateNumber.trim() || null,
+        nibNumber: editNib.trim() || null,
+        bankingInfo: {
+          bank: editBank.trim() || '',
+          account: editAccount.trim() || '',
+          method: 'Direct Deposit',
+        },
+      });
+      setIsEditing(false);
+      Alert.alert('Profile Updated', 'Your driver profile and payout details have been saved.');
+    } catch (err) {
+      Alert.alert('Update Failed', err?.response?.data?.message || err?.message || 'Could not update profile.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const handleUpdateDoc = async (docKey, label) => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -43,12 +92,13 @@ export default function ProfileScreen() {
         description: appealText.trim(),
         priority: 'medium',
       });
+      setAppealText('');
+      setShowAppeal(false);
+      Alert.alert('Submitted', 'Your message has been sent to ZaneZion Driver Support.');
     } catch (err) {
       logWarn('SUPPORT', `Support API note: ${err?.message}`);
+      Alert.alert('Submission Failed', err?.response?.data?.message || err?.message || 'Could not submit support ticket.');
     }
-    setAppealText('');
-    setShowAppeal(false);
-    Alert.alert('Submitted', 'Your message has been sent to ZaneZion Driver Support.');
   };
 
   return (
@@ -68,21 +118,68 @@ export default function ProfileScreen() {
 
         <AnimatedCard style={{ marginBottom: 14 }}>
           <View style={styles.rowBetween}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, paddingRight: 8 }}>
               <Text style={styles.name}>{driver?.name || 'ZaneZion Driver'}</Text>
               <Text style={styles.sub}>{driver?.email || ''}</Text>
+              {driver?.phone ? <Text style={styles.sub}>{driver.phone}</Text> : null}
               <Text style={styles.sub}>
                 Vehicle: {driver?.vehicleType || 'Standard'} {driver?.plateNumber ? `• ${driver.plateNumber}` : ''}
               </Text>
             </View>
             <StatusBadge label={isApproved ? 'Approved' : 'Pending Review'} statusKey={isApproved ? 'approved' : 'pending'} />
           </View>
+          {!isEditing ? (
+            <PrimaryButton
+              title="Edit Profile & Vehicle"
+              variant="secondary"
+              onPress={startEditing}
+              style={{ marginTop: 12 }}
+            />
+          ) : (
+            <View style={{ marginTop: 14, borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 12 }}>
+              <Text style={styles.fieldLabel}>FULL NAME</Text>
+              <TextInput value={editName} onChangeText={setEditName} style={styles.fieldInput} placeholder="Full Name" placeholderTextColor={COLORS.mutedText} />
+
+              <Text style={styles.fieldLabel}>PHONE NUMBER</Text>
+              <View style={styles.phoneWrap}>
+                <Text style={styles.phonePlus}>+</Text>
+                <TextInput
+                  value={editPhone}
+                  onChangeText={(t) => setEditPhone(t.replace(/[^0-9]/g, ''))}
+                  keyboardType="number-pad"
+                  style={styles.phoneInput}
+                  placeholder="12425550100"
+                  placeholderTextColor={COLORS.mutedText}
+                />
+              </View>
+
+              <Text style={styles.fieldLabel}>VEHICLE TYPE</Text>
+              <TextInput value={editVehicleType} onChangeText={setEditVehicleType} style={styles.fieldInput} placeholder="Sedan / SUV / Van" placeholderTextColor={COLORS.mutedText} />
+
+              <Text style={styles.fieldLabel}>LICENSE PLATE</Text>
+              <TextInput value={editPlateNumber} onChangeText={setEditPlateNumber} autoCapitalize="characters" style={styles.fieldInput} placeholder="e.g. BS-4821" placeholderTextColor={COLORS.mutedText} />
+
+              <Text style={styles.fieldLabel}>BANK NAME</Text>
+              <TextInput value={editBank} onChangeText={setEditBank} style={styles.fieldInput} placeholder="Bank Name" placeholderTextColor={COLORS.mutedText} />
+
+              <Text style={styles.fieldLabel}>ACCOUNT NUMBER</Text>
+              <TextInput value={editAccount} onChangeText={setEditAccount} keyboardType="number-pad" style={styles.fieldInput} placeholder="Account Number" placeholderTextColor={COLORS.mutedText} />
+
+              <Text style={styles.fieldLabel}>NIB NUMBER</Text>
+              <TextInput value={editNib} onChangeText={setEditNib} style={styles.fieldInput} placeholder="NIB Number" placeholderTextColor={COLORS.mutedText} />
+
+              <View style={[styles.rowGap, { marginTop: 12 }]}>
+                <PrimaryButton title="Cancel" variant="secondary" onPress={() => setIsEditing(false)} style={{ flex: 1 }} />
+                <PrimaryButton title="Save Changes" onPress={handleSaveProfile} loading={savingProfile} style={{ flex: 1 }} />
+              </View>
+            </View>
+          )}
         </AnimatedCard>
 
         <AnimatedCard style={{ marginBottom: 14 }}>
           <Text style={styles.sectionTitle}>Payout & Tax Settings</Text>
           <Text style={styles.helper}>
-            Bank: {driver?.bank_name || driver?.bankName || 'Configured on file'} • NIB: {driver?.nib_number || driver?.nibNumber || 'Verified'}
+            Bank: {driver?.bankingInfo?.bank || driver?.bank_name || driver?.bankName || 'Configured on file'} • NIB: {driver?.nibNumber || driver?.nib_number || 'Verified'}
           </Text>
         </AnimatedCard>
 
@@ -196,4 +293,26 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   rowGap: { flexDirection: 'row', gap: 10 },
+  fieldLabel: { fontSize: 10, fontWeight: '800', color: COLORS.mutedText, letterSpacing: 1, marginTop: 8, marginBottom: 4 },
+  fieldInput: {
+    backgroundColor: COLORS.warmIvory,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 13,
+    color: COLORS.deepCharcoal,
+  },
+  phoneWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.warmIvory,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+  },
+  phonePlus: { fontSize: 14, fontWeight: '800', color: COLORS.deepCharcoal, marginRight: 6 },
+  phoneInput: { flex: 1, paddingVertical: 9, fontSize: 13, color: COLORS.deepCharcoal },
 });

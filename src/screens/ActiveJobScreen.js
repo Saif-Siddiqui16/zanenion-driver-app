@@ -19,6 +19,8 @@ import { useDriver, JOB_STATES } from '../context/DriverContext';
 import AnimatedCard from '../components/AnimatedCard';
 import PrimaryButton from '../components/PrimaryButton';
 import StatusBadge from '../components/StatusBadge';
+import RouteMapPreview from '../components/RouteMapPreview';
+import SignaturePad from '../components/SignaturePad';
 import { logInfo, logError } from '../utils/logger';
 
 export default function ActiveJobScreen({ navigation }) {
@@ -33,6 +35,7 @@ export default function ActiveJobScreen({ navigation }) {
   const [podOtp, setPodOtp] = useState('');
   const [recipientName, setRecipientName] = useState('');
   const [podPhoto, setPodPhoto] = useState(null);
+  const [hasSignature, setHasSignature] = useState(false);
   const [issueText, setIssueText] = useState('');
   const [showIssueBox, setShowIssueBox] = useState(false);
 
@@ -138,6 +141,7 @@ export default function ActiveJobScreen({ navigation }) {
     await completeDelivery({
       otp: podOtp.trim() || null,
       recipientName: recipientName.trim(),
+      hasSignature,
       photoUri: podPhoto,
       coords: gpsStatus.coords,
       completedAt: new Date().toISOString(),
@@ -181,11 +185,11 @@ export default function ActiveJobScreen({ navigation }) {
           automaticallyAdjustKeyboardInsets={true}
         >
         <View style={styles.header}>
-          <View>
+          <View style={{ flex: 1, paddingRight: 10 }}>
             <Text style={styles.eyebrow}>JOB #{activeJob.orderNumber}</Text>
             <Text style={styles.title}>{activeJob.orderType}</Text>
           </View>
-          <Text style={styles.payout}>${activeJob.expectedPayout.toFixed(2)}</Text>
+          <Text style={[styles.payout, { flexShrink: 0 }]}>${activeJob.expectedPayout.toFixed(2)}</Text>
         </View>
 
         {/* Progress Bar */}
@@ -206,6 +210,9 @@ export default function ActiveJobScreen({ navigation }) {
             <Text style={styles.stepText}>Delivered</Text>
           </View>
         </AnimatedCard>
+
+        {/* Embedded Route Map / Fallback */}
+        <RouteMapPreview activeJob={activeJob} gpsStatus={gpsStatus} />
 
         {/* Route & Order Summary */}
         <AnimatedCard style={{ marginBottom: 14 }}>
@@ -341,6 +348,8 @@ export default function ActiveJobScreen({ navigation }) {
               keyboardType="number-pad"
               style={styles.input}
             />
+
+            <SignaturePad onChange={setHasSignature} />
 
             <PrimaryButton
               title={podPhoto ? 'Delivery Photo Attached ✓' : 'Capture Delivery Photo'}

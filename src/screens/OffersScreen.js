@@ -1,6 +1,7 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Animated, RefreshControl, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { COLORS } from '../theme/colors';
 import { useDriver } from '../context/DriverContext';
 import AnimatedCard from '../components/AnimatedCard';
@@ -36,6 +37,12 @@ export default function OffersScreen({ navigation }) {
     await fetchOffers();
     setRefreshing(false);
   };
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isOnline) fetchOffers();
+    }, [isOnline, fetchOffers])
+  );
 
   const handleAccept = async (offer) => {
     if (activeJob) {
@@ -135,13 +142,13 @@ export default function OffersScreen({ navigation }) {
           visibleOffers.map((offer, idx) => (
             <AnimatedCard key={offer.id} delay={idx * 60} style={{ marginBottom: 14 }}>
               <View style={styles.rowBetween}>
-                <View>
+                <View style={{ flex: 1, paddingRight: 10 }}>
                   <Text style={styles.offerTitle}>{offer.orderType}</Text>
                   <Text style={styles.offerMeta}>
                     {offer.distanceMiles} mi • Est. {offer.estimatedMinutes} min • Accept within {offer.acceptDeadline}
                   </Text>
                 </View>
-                <Text style={styles.payout}>${offer.expectedPayout.toFixed(2)}</Text>
+                <Text style={[styles.payout, { flexShrink: 0 }]}>${offer.expectedPayout.toFixed(2)}</Text>
               </View>
 
               <View style={styles.routeBox}>

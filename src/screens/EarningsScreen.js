@@ -1,16 +1,32 @@
-import React, { useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, Pressable } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import { View, Text, ScrollView, StyleSheet, Pressable, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { COLORS } from '../theme/colors';
 import { useDriver } from '../context/DriverContext';
 import AnimatedCard from '../components/AnimatedCard';
 import StatusBadge from '../components/StatusBadge';
 
 const PERIODS = ['Today', 'This Week', 'This Month'];
+const SECTIONS = ['Breakdown', 'Payouts', 'Performance'];
 
 export default function EarningsScreen() {
-  const { earnings, earningsSummary } = useDriver();
+  const { earnings, earningsSummary, fetchOffers } = useDriver();
   const [period, setPeriod] = useState('Today');
+  const [section, setSection] = useState('Breakdown');
+  const [refreshing, setRefreshing] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchOffers?.();
+    }, [fetchOffers])
+  );
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await fetchOffers?.();
+    setRefreshing(false);
+  };
 
   const filtered = earnings.filter((e) => {
     if (period === 'Today') return e.date === 'Today';
@@ -29,7 +45,10 @@ export default function EarningsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.container}>
+      <ScrollView
+        contentContainerStyle={styles.container}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.champagneGold} />}
+      >
         <Text style={styles.eyebrow}>COMPENSATION & PAYOUTS</Text>
         <Text style={styles.title}>Earnings</Text>
 
@@ -82,27 +101,123 @@ export default function EarningsScreen() {
           </View>
         </AnimatedCard>
 
-        <Text style={styles.sectionHeading}>Per-Job Breakdown</Text>
-        {filtered.map((item, idx) => (
-          <AnimatedCard key={item.id} delay={idx * 50} style={{ marginBottom: 12 }}>
-            <View style={styles.rowBetween}>
-              <View>
-                <Text style={styles.jobId}>{item.id}</Text>
-                <Text style={styles.jobRoute}>{item.route}</Text>
-              </View>
-              <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                <Text style={styles.jobTotal}>${item.total.toFixed(2)}</Text>
-                <StatusBadge label={item.status} />
-              </View>
-            </View>
+        <View style={styles.periodRow}>
+          {SECTIONS.map((s) => {
+            const active = section === s;
+            return (
+              <Pressable
+                key={s}
+                onPress={() => setSection(s)}
+                style={[styles.periodBtn, active && styles.periodActive]}
+              >
+                <Text style={[styles.periodText, active && styles.periodActiveText]}>{s}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
 
-            <View style={styles.breakdown}>
-              <Text style={styles.compText}>
-                Base ${item.basePay.toFixed(2)} + Dist ${item.distancePay.toFixed(2)} + Stops ${item.stopPay.toFixed(2)} + Handling ${item.handlingPay.toFixed(2)} + Tips ${item.tips.toFixed(2)}
-              </Text>
-            </View>
-          </AnimatedCard>
-        ))}
+        {section === 'Breakdown' && (
+          <>
+            <Text style={styles.sectionHeading}>Per-Job Earnings Breakdown</Text>
+            {filtered.length === 0 ? (
+              <AnimatedCard>
+                <Text style={styles.compText}>No completed deliveries in this period yet.</Text>
+              </AnimatedCard>
+            ) : (
+              filtered.map((item, idx) => (
+                <AnimatedCard key={item.id} delay={idx * 50} style={{ marginBottom: 12 }}>
+                  <View style={styles.rowBetween}>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={styles.jobId}>{item.id}</Text>
+                      <Text style={styles.jobRoute}>{item.route}</Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                      <Text style={styles.jobTotal}>${Number(item.total || 0).toFixed(2)}</Text>
+                      <StatusBadge label={item.status} />
+                    </View>
+                  </View>
+
+                  <View style={styles.breakdown}>
+                    <Text style={styles.compText}>
+                      Base ${Number(item.basePay || 0).toFixed(2)} + Dist ${Number(item.distancePay || 0).toFixed(2)} + Stops ${Number(item.stopPay || 0).toFixed(2)} + Handling ${Number(item.handlingPay || 0).toFixed(2)} + Tips ${Number(item.tips || 0).toFixed(2)}
+                    </Text>
+                    {(Number(item.incentives || 0) !== 0 || Number(item.adjustments || 0) !== 0) && (
+                      <Text style={[styles.compText, { marginTop: 4 }]}>
+                        Incentives ${Number(item.incentives || 0).toFixed(2)} • Adjustments ${Number(item.adjustments || 0).toFixed(2)}
+                      </Text>
+                    )}
+                  </View>
+                </AnimatedCard>
+              ))
+            )}
+          </>
+        )}
+
+        {section === 'Payouts' && (
+          <>
+            <Text style={styles.sectionHeading}>Payout History & Settlements</Text>
+            {earnings.length === 0 ? (
+              <AnimatedCard>
+                <Text style={styles.compText}>No payout records available yet.</Text>
+              </AnimatedCard>
+            ) : (
+              earnings.map((item, idx) => (
+                <AnimatedCard key={`pay-${item.id}`} delay={idx * 40} style={{ marginBottom: 10 }}>
+                  <View style={styles.rowBetween}>
+                    <View>
+                      <Text style={styles.jobId}>{item.id}</Text>
+                      <Text style={styles.compText}>{item.completedAt ? String(item.completedAt).slice(0, 10) : item.date}</Text>
+                    </View>
+                    <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                      <Text style={styles.jobTotal}>${Number(item.total || 0).toFixed(2)}</Text>
+                      <StatusBadge label={item.status} />
+                    </View>
+                  </View>
+                </AnimatedCard>
+              ))
+            )}
+          </>
+        )}
+
+        {section === 'Performance' && (
+          <>
+            <Text style={styles.sectionHeading}>Performance & Driver Metrics</Text>
+            <AnimatedCard>
+              <View style={styles.perfRow}>
+                <Text style={styles.perfLabel}>Completed Jobs</Text>
+                <Text style={styles.perfVal}>{earningsSummary?.totalDelivered ?? earnings.length}</Text>
+              </View>
+              <View style={styles.perfRow}>
+                <Text style={styles.perfLabel}>Acceptance Rate</Text>
+                <Text style={styles.perfVal}>
+                  {earningsSummary?.acceptanceRate != null ? `${earningsSummary.acceptanceRate}%` : '—'}
+                </Text>
+              </View>
+              <View style={styles.perfRow}>
+                <Text style={styles.perfLabel}>On-Time Pickup / Delivery</Text>
+                <Text style={styles.perfVal}>
+                  {earningsSummary?.onTimeRate != null ? `${earningsSummary.onTimeRate}%` : '—'}
+                </Text>
+              </View>
+              <View style={styles.perfRow}>
+                <Text style={styles.perfLabel}>Cancellation Rate</Text>
+                <Text style={styles.perfVal}>
+                  {earningsSummary?.cancellationRate != null ? `${earningsSummary.cancellationRate}%` : '—'}
+                </Text>
+              </View>
+              <View style={styles.perfRow}>
+                <Text style={styles.perfLabel}>Active Hours</Text>
+                <Text style={styles.perfVal}>
+                  {earningsSummary?.activeHours != null ? `${earningsSummary.activeHours} hrs` : '—'}
+                </Text>
+              </View>
+              <View style={[styles.perfRow, { borderBottomWidth: 0 }]}>
+                <Text style={styles.perfLabel}>Incidents</Text>
+                <Text style={styles.perfVal}>{earningsSummary?.incidents ?? 0}</Text>
+              </View>
+            </AnimatedCard>
+          </>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -146,4 +261,14 @@ const styles = StyleSheet.create({
   jobTotal: { fontSize: 17, fontWeight: '800', color: COLORS.deepCharcoal },
   breakdown: { marginTop: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: COLORS.border },
   compText: { fontSize: 11, color: COLORS.mutedText },
+  perfRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  perfLabel: { fontSize: 13, fontWeight: '700', color: COLORS.deepCharcoal },
+  perfVal: { fontSize: 14, fontWeight: '800', color: COLORS.deepCharcoal },
 });

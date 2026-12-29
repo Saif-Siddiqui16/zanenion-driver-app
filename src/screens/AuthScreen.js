@@ -10,6 +10,7 @@ import {
   Pressable,
   Alert,
   Animated,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
@@ -97,7 +98,8 @@ export default function AuthScreen() {
   };
 
   const handleRegister = async () => {
-    if (!name.trim() || !email.trim() || !phone.trim() || !password || !plateNumber.trim()) {
+    const digitsOnly = phone.replace(/[^0-9]/g, '');
+    if (!name.trim() || !email.trim() || !digitsOnly || !password || !plateNumber.trim()) {
       Alert.alert('Missing Details', 'Complete all personal and vehicle fields.');
       return;
     }
@@ -111,7 +113,7 @@ export default function AuthScreen() {
       await registerDriver({
         name,
         email,
-        phone,
+        phone: `+${digitsOnly}`,
         password,
         vehicleType,
         plateNumber,
@@ -135,9 +137,11 @@ export default function AuthScreen() {
           <ScrollView contentContainerStyle={styles.container}>
             <View style={styles.heroContent}>
               <View style={styles.crestOuter}>
-                <View style={styles.crestInner}>
-                  <Text style={styles.crestLetter}>Z</Text>
-                </View>
+                <Image
+                  source={require('../../assets/logo.png')}
+                  style={{ width: 64, height: 64, borderRadius: 32 }}
+                  resizeMode="cover"
+                />
               </View>
               <Text style={styles.heroTitle}>ZANEZION</Text>
               <Text style={styles.heroSub}>INDEPENDENT DRIVER PORTAL</Text>
@@ -195,9 +199,11 @@ export default function AuthScreen() {
             {/* Hero Header on Rich Black */}
             <Animated.View style={[styles.heroContent, { opacity: crestOpacity, transform: [{ scale: crestScale }] }]}>
               <View style={styles.crestOuter}>
-                <View style={styles.crestInner}>
-                  <Text style={styles.crestLetter}>Z</Text>
-                </View>
+                <Image
+                  source={require('../../assets/logo.png')}
+                  style={{ width: 64, height: 64, borderRadius: 32 }}
+                  resizeMode="cover"
+                />
               </View>
               <Text style={styles.heroTitle}>ZANEZION</Text>
               <Text style={styles.heroSub}>THE BAHAMAS  •  DRIVER NETWORK</Text>
@@ -295,14 +301,17 @@ export default function AuthScreen() {
                   />
 
                   <Text style={styles.label}>PHONE NUMBER *</Text>
-                  <TextInput
-                    value={phone}
-                    onChangeText={setPhone}
-                    placeholder="+1 (242) 555-0100"
-                    placeholderTextColor={COLORS.mutedText}
-                    keyboardType="phone-pad"
-                    style={styles.input}
-                  />
+                  <View style={styles.inputWrap}>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: COLORS.deepCharcoal, marginRight: 6 }}>+</Text>
+                    <TextInput
+                      value={phone}
+                      onChangeText={(t) => setPhone(t.replace(/[^0-9]/g, ''))}
+                      placeholder="12425550100"
+                      placeholderTextColor={COLORS.mutedText}
+                      keyboardType="number-pad"
+                      style={styles.inputFlex}
+                    />
+                  </View>
 
                   <Text style={styles.label}>PASSWORD *</Text>
                   <TextInput

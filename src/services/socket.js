@@ -20,6 +20,11 @@ export const connectDriverSocket = (driverId, onEvent) => {
     }
   });
 
+  socketInstance.on('delivery_new', (payload) => {
+    logInfo('SOCKET_EVENT', 'delivery_new received', payload);
+    if (onEvent) onEvent('delivery_new', payload);
+  });
+
   socketInstance.on('delivery_assigned', (payload) => {
     logInfo('SOCKET_EVENT', 'delivery_assigned received', payload);
     if (onEvent) onEvent('delivery_assigned', payload);
