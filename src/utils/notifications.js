@@ -1,19 +1,37 @@
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import api from '../services/api';
 import { logInfo, logWarn } from './logger';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+let NotificationsModule = null;
+let handlerConfigured = false;
+
+function getNotificationsModule() {
+  if (NotificationsModule) return NotificationsModule;
+  try {
+    NotificationsModule = require('expo-notifications');
+    if (NotificationsModule && !handlerConfigured) {
+      NotificationsModule.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowBanner: true,
+          shouldShowList: true,
+          shouldPlaySound: true,
+          shouldSetBadge: true,
+        }),
+      });
+      handlerConfigured = true;
+    }
+    return NotificationsModule;
+  } catch (err) {
+    logWarn('PUSH', `expo-notifications unavailable: ${err?.message}`);
+    return null;
+  }
+}
 
 export async function registerDriverPushToken() {
   try {
+    const Notifications = getNotificationsModule();
+    if (!Notifications) return null;
+
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync('driver-offers', {
         name: 'Driver Delivery Offers',

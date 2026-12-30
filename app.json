@@ -49,6 +49,15 @@
           "photosPermission": "ZaneZion Driver accesses your photos to upload verification documents and delivery proof.",
           "cameraPermission": "ZaneZion Driver uses your camera to capture pickup and delivery proof."
         }
+      ],
+      "expo-notifications",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": false
+          }
+        }
       ]
     ],
     "web": {
@@ -56,9 +65,8 @@
     },
     "extra": {
       "eas": {
-        "projectId": "3b6e2930-7797-4d12-826c-118e64a1d3fe"
+        "projectId": "fe2b5b73-98b4-454f-836a-cf9627b8b9b2"
       }
-    },
-    "owner": "saif05"
+    }
   }
 }
