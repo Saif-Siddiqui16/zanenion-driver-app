@@ -9,10 +9,12 @@ import PrimaryButton from '../components/PrimaryButton';
 import StatusBadge from '../components/StatusBadge';
 
 const FILTERS = ['All', 'Delivery', 'Pickup', 'Multi-Stop'];
+const OFFERS_PER_PAGE = 10;
 
 export default function OffersScreen({ navigation }) {
   const { isOnline, toggleOnline, offers, activeJob, fetchOffers, acceptOffer, declineOffer } = useDriver();
   const [selectedFilter, setSelectedFilter] = useState('All');
+  const [page, setPage] = useState(1);
   const [refreshing, setRefreshing] = useState(false);
 
   const pulse = useRef(new Animated.Value(1)).current;
@@ -56,6 +58,16 @@ export default function OffersScreen({ navigation }) {
   const visibleOffers = offers.filter(
     (o) => selectedFilter === 'All' || o.category === selectedFilter
   );
+  const totalPages = Math.max(1, Math.ceil(visibleOffers.length / OFFERS_PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const paginatedOffers = visibleOffers.slice(
+    (safePage - 1) * OFFERS_PER_PAGE,
+    safePage * OFFERS_PER_PAGE
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [selectedFilter]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -139,46 +151,68 @@ export default function OffersScreen({ navigation }) {
             <Text style={styles.emptySub}>Pull down to refresh or switch offer category.</Text>
           </AnimatedCard>
         ) : (
-          visibleOffers.map((offer, idx) => (
-            <AnimatedCard key={offer.id} delay={idx * 60} style={{ marginBottom: 14 }}>
-              <View style={styles.rowBetween}>
-                <View style={{ flex: 1, paddingRight: 10 }}>
-                  <Text style={styles.offerTitle}>{offer.orderType}</Text>
-                  <Text style={styles.offerMeta}>
-                    {offer.distanceMiles} mi • Est. {offer.estimatedMinutes} min • Accept within {offer.acceptDeadline}
-                  </Text>
+          <>
+            {paginatedOffers.map((offer, idx) => (
+              <AnimatedCard key={offer.id} delay={idx * 60} style={{ marginBottom: 14 }}>
+                <View style={styles.rowBetween}>
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={styles.offerTitle}>{offer.orderType}</Text>
+                    <Text style={styles.offerMeta}>
+                      {offer.distanceMiles} mi • Est. {offer.estimatedMinutes} min • Accept within {offer.acceptDeadline}
+                    </Text>
+                  </View>
+                  <Text style={[styles.payout, { flexShrink: 0 }]}>${offer.expectedPayout.toFixed(2)}</Text>
                 </View>
-                <Text style={[styles.payout, { flexShrink: 0 }]}>${offer.expectedPayout.toFixed(2)}</Text>
-              </View>
 
-              <View style={styles.routeBox}>
-                <Text style={styles.routeLabel}>PICKUP ZONE</Text>
-                <Text style={styles.routeValue}>{offer.pickupZone}</Text>
-                <Text style={[styles.routeLabel, { marginTop: 8 }]}>DROP-OFF ZONE</Text>
-                <Text style={styles.routeValue}>{offer.dropoffZone}</Text>
-              </View>
+                <View style={styles.routeBox}>
+                  <Text style={styles.routeLabel}>PICKUP ZONE</Text>
+                  <Text style={styles.routeValue}>{offer.pickupZone}</Text>
+                  <Text style={[styles.routeLabel, { marginTop: 8 }]}>DROP-OFF ZONE</Text>
+                  <Text style={styles.routeValue}>{offer.dropoffZone}</Text>
+                </View>
 
-              <View style={styles.tagRow}>
-                <StatusBadge label={offer.stopType} />
-                <StatusBadge label={offer.serviceClass} />
-                <StatusBadge label={`${offer.itemCount} items`} />
-              </View>
+                <View style={styles.tagRow}>
+                  <StatusBadge label={offer.stopType} />
+                  <StatusBadge label={offer.serviceClass} />
+                  <StatusBadge label={`${offer.itemCount} items`} />
+                </View>
 
-              <View style={styles.actionRow}>
-                <PrimaryButton
-                  title="Decline"
-                  variant="secondary"
-                  onPress={() => declineOffer(offer.id)}
-                  style={{ flex: 1 }}
-                />
-                <PrimaryButton
-                  title="Accept Offer"
-                  onPress={() => handleAccept(offer)}
-                  style={{ flex: 2 }}
-                />
-              </View>
-            </AnimatedCard>
-          ))
+                <View style={styles.actionRow}>
+                  <PrimaryButton
+                    title="Decline"
+                    variant="secondary"
+                    onPress={() => declineOffer(offer.id)}
+                    style={{ flex: 1 }}
+                  />
+                  <PrimaryButton
+                    title="Accept Offer"
+                    onPress={() => handleAccept(offer)}
+                    style={{ flex: 2 }}
+                  />
+                </View>
+              </AnimatedCard>
+            ))}
+
+            <View style={styles.paginationBar}>
+              <Pressable
+                disabled={safePage <= 1}
+                onPress={() => setPage((p) => Math.max(1, p - 1))}
+                style={[styles.pageBtn, safePage <= 1 && styles.pageBtnDisabled]}
+              >
+                <Text style={[styles.pageBtnText, safePage <= 1 && styles.pageBtnTextDisabled]}>← Prev</Text>
+              </Pressable>
+              <Text style={styles.pageInfo}>
+                Page {safePage} of {totalPages} ({visibleOffers.length} offers)
+              </Text>
+              <Pressable
+                disabled={safePage >= totalPages}
+                onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
+                style={[styles.pageBtn, safePage >= totalPages && styles.pageBtnDisabled]}
+              >
+                <Text style={[styles.pageBtnText, safePage >= totalPages && styles.pageBtnTextDisabled]}>Next →</Text>
+              </Pressable>
+            </View>
+          </>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -205,6 +239,41 @@ const styles = StyleSheet.create({
   onlineToggleActive: { borderColor: COLORS.champagneGold, backgroundColor: COLORS.successBg },
   dot: { width: 8, height: 8, borderRadius: 4 },
   onlineText: { fontSize: 11, fontWeight: '800', color: COLORS.mutedText, letterSpacing: 0.8 },
+  paginationBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 6,
+    marginBottom: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: COLORS.pureWhite,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  pageBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: COLORS.richBlack,
+  },
+  pageBtnDisabled: {
+    backgroundColor: COLORS.softSand,
+  },
+  pageBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.pureWhite,
+  },
+  pageBtnTextDisabled: {
+    color: COLORS.mutedText,
+  },
+  pageInfo: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.deepCharcoal,
+  },
   filterRow: { flexDirection: 'row', marginBottom: 14 },
   chip: {
     backgroundColor: COLORS.pureWhite,

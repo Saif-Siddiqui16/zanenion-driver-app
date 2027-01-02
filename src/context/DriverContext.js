@@ -74,6 +74,9 @@ const mapDeliveryToOffer = (d) => {
   const orderMeta = typeof d.order?.metadata === 'string'
     ? (() => { try { return JSON.parse(d.order.metadata); } catch { return {}; } })()
     : (d.order?.metadata || {});
+  const remarksObj = typeof d.remarks === 'string'
+    ? (() => { try { return JSON.parse(d.remarks); } catch { return {}; } })()
+    : (d.remarks || {});
   const metaCustomNames = Array.isArray(orderMeta.customItems)
     ? orderMeta.customItems.map((c) => c.name || c.itemName || '').join(' ')
     : '';
@@ -98,7 +101,13 @@ const mapDeliveryToOffer = (d) => {
       /refrigerat|cold/i.test(`${d.remarks || ''} ${d.missionType || ''}`)
     ),
     isChauffeur: /chauffeur/i.test(`${typeStr} ${d.remarks || ''}`),
-    pickupZone: d.pickupLocation || d.warehouse?.name || 'Nassau Pickup',
+    pickupZone:
+      remarksObj.storeName ||
+      orderMeta.storeName ||
+      d.order?.vendor?.name ||
+      d.pickupLocation ||
+      d.warehouse?.name ||
+      'Nassau Pickup',
     pickupAddress: d.pickupLocation || d.warehouse?.address || 'Nassau, Bahamas',
     dropoffZone: d.dropLocation || 'Customer Drop-off',
     dropoffAddress: d.dropLocation || 'Nassau, Bahamas',
@@ -226,9 +235,25 @@ export function DriverProvider({ children }) {
   const fetchOffersAndEarnings = useCallback(async (currentDriver) => {
     const activeDriver = currentDriver || driver;
     try {
-      logInfo('OFFERS', 'Fetching live deliveries from /deliveries?limit=50...');
-      const res = await api.get('/deliveries', { params: { limit: 50 } });
-      const raw = res.data?.data?.deliveries || res.data?.data || res.data || [];
+      logInfo('OFFERS', 'Fetching all unassigned & active deliveries (paginated)...');
+      const pageLimit = 100;
+      const firstRes = await api.get('/deliveries', { params: { page: 1, limit: pageLimit } });
+      const firstPayload = firstRes.data?.data || firstRes.data || {};
+      const firstRows = firstPayload.deliveries || (Array.isArray(firstPayload) ? firstPayload : []);
+      const totalPages = Number(firstPayload.totalPages || 1);
+
+      let raw = Array.isArray(firstRows) ? [...firstRows] : [];
+      if (totalPages > 1) {
+        const restRequests = [];
+        for (let p = 2; p <= totalPages; p += 1) {
+          restRequests.push(api.get('/deliveries', { params: { page: p, limit: pageLimit } }));
+        }
+        const restResponses = await Promise.all(restRequests);
+        for (const r of restResponses) {
+          const pRows = r.data?.data?.deliveries || r.data?.data || r.data || [];
+          if (Array.isArray(pRows)) raw = raw.concat(pRows);
+        }
+      }
       if (!Array.isArray(raw)) return;
 
       const mappedAll = raw.map(mapDeliveryToOffer);
