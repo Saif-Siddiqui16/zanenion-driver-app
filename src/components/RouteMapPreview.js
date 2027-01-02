@@ -5,26 +5,33 @@ import { COLORS } from '../theme/colors';
 
 let MapView = null;
 let Marker = null;
-if (Platform.OS !== 'web') {
+let mapsLoaded = false;
+
+function loadMapsModule() {
+  if (mapsLoaded) return Boolean(MapView);
+  mapsLoaded = true;
+  if (Platform.OS === 'web') return false;
   try {
     const maps = require('react-native-maps');
-    MapView = maps.default;
-    Marker = maps.Marker;
+    MapView = maps.default || null;
+    Marker = maps.Marker || null;
+    return Boolean(MapView);
   } catch (_) {
     MapView = null;
     Marker = null;
+    return false;
   }
 }
 
 /**
  * Embedded route map for active deliveries.
- * Uses react-native-maps when available, with a text-status & coordinate fallback per spec.
+ * Uses react-native-maps lazily when coordinates are available, with a text-status & coordinate fallback.
  */
 export default function RouteMapPreview({ activeJob, gpsStatus }) {
   const coords = gpsStatus?.coords;
   const hasCoords = Boolean(coords?.latitude && coords?.longitude);
 
-  if (MapView && hasCoords) {
+  if (hasCoords && loadMapsModule()) {
     return (
       <View style={styles.mapWrap}>
         <MapView
